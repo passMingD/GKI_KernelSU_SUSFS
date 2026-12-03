@@ -618,11 +618,13 @@ jobs:
                 echo "::error::KernelSU/kernel/Kconfig 缺少 KSU_SUSFS，检出 $KS_COMMIT 异常" >&2
                 exit 1
               fi
-              cd drivers
-              ln -sfn "$(realpath --relative-to=. ../KernelSU/kernel)" kernelsu
-              grep -q 'kernelsu' Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> Makefile
-              grep -q 'source "drivers/kernelsu/Kconfig"' Kconfig || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' Kconfig
-              cd ..
+              # GKI 树里驱动目录可能是 common/drivers 或 drivers（setup.sh 也做同样探测）
+              if [ -d common/drivers ]; then DRV=common/drivers; else DRV=drivers; fi
+              [ -d "$DRV" ] || { echo "::error::找不到 drivers 目录" >&2; exit 1; }
+              ln -sfn "$(realpath --relative-to="$DRV" KernelSU/kernel)" "$DRV/kernelsu"
+              grep -q 'kernelsu' "$DRV/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$DRV/Makefile"
+              grep -q 'source "drivers/kernelsu/Kconfig"' "$DRV/Kconfig" || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' "$DRV/Kconfig"
+              echo "KernelSU 已接入 $DRV"
               echo "SukiSU 已接入 GitHub 源，commit=$(git -C KernelSU rev-parse --short HEAD)"
               ;;
             "BakaSU")
@@ -646,11 +648,13 @@ jobs:
                 echo "::error::KernelSU/kernel/Kconfig 缺少 KSU_SUSFS，检出 $KS_COMMIT 异常" >&2
                 exit 1
               fi
-              cd drivers
-              ln -sfn "$(realpath --relative-to=. ../KernelSU/kernel)" kernelsu
-              grep -q 'kernelsu' Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> Makefile
-              grep -q 'source "drivers/kernelsu/Kconfig"' Kconfig || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' Kconfig
-              cd ..
+              # GKI 树里驱动目录可能是 common/drivers 或 drivers（setup.sh 也做同样探测）
+              if [ -d common/drivers ]; then DRV=common/drivers; else DRV=drivers; fi
+              [ -d "$DRV" ] || { echo "::error::找不到 drivers 目录" >&2; exit 1; }
+              ln -sfn "$(realpath --relative-to="$DRV" KernelSU/kernel)" "$DRV/kernelsu"
+              grep -q 'kernelsu' "$DRV/Makefile" || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> "$DRV/Makefile"
+              grep -q 'source "drivers/kernelsu/Kconfig"' "$DRV/Kconfig" || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' "$DRV/Kconfig"
+              echo "KernelSU 已接入 $DRV"
               echo "SukiSU 已接入 GitHub 源，commit=$(git -C KernelSU rev-parse --short HEAD)"
               ;;
           esac
