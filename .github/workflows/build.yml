@@ -1017,6 +1017,16 @@ jobs:
           enable_config CONFIG_PID_NS
           enable_config CONFIG_DEVTMPFS
 
+          # 容器资源限制: --pids-limit 依赖此控制器
+          # cmdline 无 cgroup_disable=pids, 开启即生效
+          enable_config CONFIG_CGROUP_PIDS
+
+          # 可选网络模式: macvlan 独立 IP, 容器内 IPv6 出网
+          # 需在 container.config 里改 net_mode / disable_ipv6 才会启用
+          enable_config_if_defined CONFIG_MACVLAN
+          enable_config_if_defined CONFIG_IP6_NF_NAT
+          enable_config_if_defined CONFIG_IP6_NF_TARGET_MASQUERADE
+
           # 用户命名空间：上游文档列为可选但推荐，用于修复 docker unsafe procfs 报错。
           # init/Kconfig 中无 depends on，且 struct cred 的 user_ns/ucounts 是无条件成员，
           # task_struct 等结构体不含 CONFIG_USER_NS 条件编译，因此不影响 kABI 布局，
