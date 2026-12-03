@@ -1584,7 +1584,25 @@ jobs:
           # fragment，而 savedefconfig 会把 default y 当作默认值丢弃，导致
           # "actual '', expected 'y'"。所以只写非默认值的项：default y 的
           # 不写，效果等同（仍为 y），且不会触发 mismatch。
-          KSU_KCONFIG_ALL="$KERNEL_ROOT/KernelSU/kernel/Kconfig"
+          # 硬性前置：KSU_SUSFS 及其全部子项 depends on THREAD_INFO_IN_TASK。
+          # 该符号是 default y 的架构符号、gki_defconfig 无显式行，bazel 的
+          # KernelConfig 求值 depends 链时不成立 -> 符号不可见 -> "actual ''"。
+          # 必须显式写入让它可见；而 SUSFS 各项自身 default y，可见后仍不能写值。
+          grep -q '^CONFIG_THREAD_INFO_IN_TASK=' "$DEFCONFIG" \
+            || echo 'CONFIG_THREAD_INFO_IN_TASK=y' >> "$DEFCONFIG"
+
+          # 多路径探测，避免单一路径失效导致 awk 取不到文件而定为默认值
+          KSU_KCONFIG_ALL=""
+          for cand in "$KERNEL_ROOT/KernelSU/kernel/Kconfig" \
+                      "$KERNEL_ROOT/common/KernelSU/kernel/Kconfig" \
+                      "$GITHUB_WORKSPACE/KernelSU/kernel/Kconfig"; do
+            if [ -f "$cand" ]; then KSU_KCONFIG_ALL="$cand"; break; fi
+          done
+          if [ -z "$KSU_KCONFIG_ALL" ]; then
+            echo "::warning::未找到 KernelSU/kernel/Kconfig，SUSFS 符号一律不写（用 default y）"
+          else
+            echo "Kconfig 源: $KSU_KCONFIG_ALL"
+          fi
           for SYMBOL in "${SUSFS_CONFIGS[@]}"; do
             SHORT="${SYMBOL#CONFIG_}"
             DEFAULT_VAL=""
@@ -1595,11 +1613,11 @@ jobs:
                 inblk && $1 == "default" { print $2; exit }
               ' "$KSU_KCONFIG_ALL")
             fi
-            if [ "$DEFAULT_VAL" = "y" ]; then
-              echo "$SYMBOL: default y，不写入（用默认值）"
+            if [ "$DEFAULT_VAL" = "y" ] || [ -z "$DEFAULT_VAL" ]; then
+              echo "$SYMBOL: default=${DEFAULT_VAL:-未知} -> 不写入（用默认值）"
             else
               echo "$SYMBOL=y" >> "$DEFCONFIG"
-              echo "$SYMBOL: 已显式写入"
+              echo "$SYMBOL: 默认非 y -> 已显式写入"
             fi
           done
 
