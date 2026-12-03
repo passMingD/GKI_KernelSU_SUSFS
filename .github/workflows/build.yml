@@ -904,7 +904,16 @@ jobs:
           echo "DROIDSPACES_PATCHES=/tmp/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI" >> $GITHUB_ENV
 
       - name: 备份基准 defconfig
-        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
+        run: |
+          # CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS 会 select 掉 KALLSYMS_ALL。
+          # 此处必须从「基准」里就除掉它：编译前的 diff 以 .orig 为基准，
+          # 若 .orig 还带着 KALLSYMS_ALL，bazel 的 savedefconfig 一致性校验必失败。
+          # 副作用仅是 /proc/kallsyms 不含非导出符号，正是符号隐藏想要的效果。
+          if [ "${{ inputs.enable_susfs }}" = "true" ]; then
+            sed -i '/^CONFIG_KALLSYMS_ALL=/d; /^# CONFIG_KALLSYMS_ALL is not set/d' "$DEFCONFIG"
+            echo '# CONFIG_KALLSYMS_ALL is not set' >> "$DEFCONFIG"
+          fi
+          cp "$DEFCONFIG" "$DEFCONFIG.orig"
 
       - name: 集成 NoMount 挂载元模块
         if: inputs.use_nomount
@@ -1538,14 +1547,6 @@ jobs:
           fi
 
           sed -i 's/check_defconfig//' ./common/build.config.gki
-
-          # CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS 会 select 掉 KALLSYMS_ALL，
-          # 与已有 defconfig 冲突导致 bazel savedefconfig 校验失败。
-          # 去掉后 /proc/kallsyms 只剩导出符号，正是符号隐藏想要的效果。
-          if [ "${{ inputs.enable_susfs }}" = "true" ]; then
-            sed -i '/^CONFIG_KALLSYMS_ALL=/d; /^# CONFIG_KALLSYMS_ALL is not set/d' "$DEFCONFIG"
-            echo '# CONFIG_KALLSYMS_ALL is not set' >> "$DEFCONFIG"
-          fi
 
       - name: 添加 SUSFS 配置
         if: inputs.enable_susfs
