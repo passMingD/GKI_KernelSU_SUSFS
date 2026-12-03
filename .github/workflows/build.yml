@@ -908,10 +908,10 @@ jobs:
           # CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS 会 select 掉 KALLSYMS_ALL。
           # 此处必须从「基准」里就除掉它：编译前的 diff 以 .orig 为基准，
           # 若 .orig 还带着 KALLSYMS_ALL，bazel 的 savedefconfig 一致性校验必失败。
+          # 只需删除：强制关闭后 savedefconfig 不为 KALLSYMS_ALL 输出任何行（已实测三轮）。
           # 副作用仅是 /proc/kallsyms 不含非导出符号，正是符号隐藏想要的效果。
           if [ "${{ inputs.enable_susfs }}" = "true" ]; then
             sed -i '/^CONFIG_KALLSYMS_ALL=/d; /^# CONFIG_KALLSYMS_ALL is not set/d' "$DEFCONFIG"
-            echo '# CONFIG_KALLSYMS_ALL is not set' >> "$DEFCONFIG"
           fi
           cp "$DEFCONFIG" "$DEFCONFIG.orig"
 
