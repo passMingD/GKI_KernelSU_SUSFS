@@ -1539,6 +1539,14 @@ jobs:
 
           sed -i 's/check_defconfig//' ./common/build.config.gki
 
+          # CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS 会 select 掉 KALLSYMS_ALL，
+          # 与已有 defconfig 冲突导致 bazel savedefconfig 校验失败。
+          # 去掉后 /proc/kallsyms 只剩导出符号，正是符号隐藏想要的效果。
+          if [ "${{ inputs.enable_susfs }}" = "true" ]; then
+            sed -i '/^CONFIG_KALLSYMS_ALL=/d; /^# CONFIG_KALLSYMS_ALL is not set/d' "$DEFCONFIG"
+            echo '# CONFIG_KALLSYMS_ALL is not set' >> "$DEFCONFIG"
+          fi
+
       - name: 添加 SUSFS 配置
         if: inputs.enable_susfs
         run: |
