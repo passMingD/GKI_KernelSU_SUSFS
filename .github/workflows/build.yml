@@ -607,7 +607,23 @@ jobs:
               ;;
             "SukiSU")
               echo "添加 ${{ inputs.ksu_variant }}..."
-              curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash $BRANCH
+              # setup.sh 内部从 git.zako.shirkneko.top 私有服务 clone，且对 commit
+              # checkout 失败会静默回退到该服务 main 分支（其 kernel/Kconfig 已无
+              # KSU_SUSFS 项）。改为直连 GitHub 仓库 + 手工接线，源可控。
+              KS_COMMIT="${BRANCH#-s }"
+              rm -rf KernelSU
+              git clone --filter=blob:none https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU
+              git -C KernelSU checkout "$KS_COMMIT"
+              if ! grep -q 'config KSU_SUSFS$' KernelSU/kernel/Kconfig; then
+                echo "::error::KernelSU/kernel/Kconfig 缺少 KSU_SUSFS，检出 $KS_COMMIT 异常" >&2
+                exit 1
+              fi
+              cd drivers
+              ln -sfn "$(realpath --relative-to=. ../KernelSU/kernel)" kernelsu
+              grep -q 'kernelsu' Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> Makefile
+              grep -q 'source "drivers/kernelsu/Kconfig"' Kconfig || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' Kconfig
+              cd ..
+              echo "SukiSU 已接入 GitHub 源，commit=$(git -C KernelSU rev-parse --short HEAD)"
               ;;
             "BakaSU")
               echo "添加 BakaSU..."
@@ -619,7 +635,23 @@ jobs:
                 exit 1
               fi
               echo "添加 ${{ inputs.ksu_variant }}..."
-              curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash $BRANCH
+              # setup.sh 内部从 git.zako.shirkneko.top 私有服务 clone，且对 commit
+              # checkout 失败会静默回退到该服务 main 分支（其 kernel/Kconfig 已无
+              # KSU_SUSFS 项）。改为直连 GitHub 仓库 + 手工接线，源可控。
+              KS_COMMIT="${BRANCH#-s }"
+              rm -rf KernelSU
+              git clone --filter=blob:none https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU
+              git -C KernelSU checkout "$KS_COMMIT"
+              if ! grep -q 'config KSU_SUSFS$' KernelSU/kernel/Kconfig; then
+                echo "::error::KernelSU/kernel/Kconfig 缺少 KSU_SUSFS，检出 $KS_COMMIT 异常" >&2
+                exit 1
+              fi
+              cd drivers
+              ln -sfn "$(realpath --relative-to=. ../KernelSU/kernel)" kernelsu
+              grep -q 'kernelsu' Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> Makefile
+              grep -q 'source "drivers/kernelsu/Kconfig"' Kconfig || sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' Kconfig
+              cd ..
+              echo "SukiSU 已接入 GitHub 源，commit=$(git -C KernelSU rev-parse --short HEAD)"
               ;;
           esac
 
@@ -1613,11 +1645,14 @@ jobs:
                 inblk && $1 == "default" { print $2; exit }
               ' "$KSU_KCONFIG_ALL")
             fi
-            if [ "$DEFAULT_VAL" = "y" ] || [ -z "$DEFAULT_VAL" ]; then
-              echo "$SYMBOL: default=${DEFAULT_VAL:-未知} -> 不写入（用默认值）"
+            # 只有明确读到 default y 才跳过（savedefconfig 会丢弃默认值）。
+            # 读不到时必须照写：宁可重现 bazel mismatch 报错，
+            # 也不能静默丢失 SUSFS 功能（上一轮就是因此编出了无 SUSFS 的内核）。
+            if [ "$DEFAULT_VAL" = "y" ]; then
+              echo "$SYMBOL: default y -> 不写入（用默认值）"
             else
               echo "$SYMBOL=y" >> "$DEFCONFIG"
-              echo "$SYMBOL: 默认非 y -> 已显式写入"
+              echo "$SYMBOL: default=${DEFAULT_VAL:-未解析} -> 已显式写入"
             fi
           done
 
