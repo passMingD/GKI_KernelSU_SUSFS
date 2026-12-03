@@ -1579,7 +1579,29 @@ jobs:
           fi
 
           LINES_BEFORE=$(wc -l < "$DEFCONFIG")
-          printf '%s=y\n' "${SUSFS_CONFIGS[@]}" >> "$DEFCONFIG"
+
+          # Kconfig 中这些符号均为 default y。bazel 的 KernelConfig 逐项校验
+          # fragment，而 savedefconfig 会把 default y 当作默认值丢弃，导致
+          # "actual '', expected 'y'"。所以只写非默认值的项：default y 的
+          # 不写，效果等同（仍为 y），且不会触发 mismatch。
+          KSU_KCONFIG_ALL="$KERNEL_ROOT/KernelSU/kernel/Kconfig"
+          for SYMBOL in "${SUSFS_CONFIGS[@]}"; do
+            SHORT="${SYMBOL#CONFIG_}"
+            DEFAULT_VAL=""
+            if [ -f "$KSU_KCONFIG_ALL" ]; then
+              DEFAULT_VAL=$(awk -v sym="$SHORT" '
+                $1 == "config" && $2 == sym { inblk = 1; next }
+                inblk && ($1 == "config" || $1 == "menuconfig") { exit }
+                inblk && $1 == "default" { print $2; exit }
+              ' "$KSU_KCONFIG_ALL")
+            fi
+            if [ "$DEFAULT_VAL" = "y" ]; then
+              echo "$SYMBOL: default y，不写入（用默认值）"
+            else
+              echo "$SYMBOL=y" >> "$DEFCONFIG"
+              echo "$SYMBOL: 已显式写入"
+            fi
+          done
 
           # 把本步实际追加的行导出为配置片段，随 SUSFS 集成补丁一起分发
           if [ "$SUSFS_PATCH_EXPORT" = "true" ] && [ -d "$GITHUB_WORKSPACE/susfs-patch" ]; then
